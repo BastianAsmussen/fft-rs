@@ -7,7 +7,7 @@
 //! be shared across threads and across channels.
 //!
 //! ```
-//! use fft_rs::{Fft, numbers::complex::Complex};
+//! use spektra_fft::{Fft, numbers::complex::Complex};
 //!
 //! let plan = Fft::<f64>::new(8)?;
 //!
@@ -17,7 +17,7 @@
 //! // A constant signal puts all of its energy in the DC bin.
 //! assert!((signal[0].re - 8.0).abs() < 1e-12);
 //! assert!(signal[1].norm() < 1e-12);
-//! # Ok::<(), fft_rs::FftError>(())
+//! # Ok::<(), spektra_fft::FftError>(())
 //! ```
 //!
 //! # Normalization

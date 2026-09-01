@@ -1,9 +1,9 @@
 use criterion::{
     AxisScale, BenchmarkId, Criterion, PlotConfiguration, criterion_group, criterion_main,
 };
-use fft_rs::numbers::complex::Complex;
-use fft_rs::{Fft, float::Float};
 use rand::RngExt;
+use spektra_fft::numbers::complex::Complex;
+use spektra_fft::{Fft, float::Float};
 use std::hint::black_box;
 
 fn generate_sine_wave<T: Float>(freq: T, samples: usize) -> Vec<Complex<T>> {

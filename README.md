@@ -1,4 +1,4 @@
-# fft-rs
+# spektra-fft
 
 A radix-2 Cooley-Tukey Fast Fourier Transform, generic over `f32` and `f64`,
 with no dependencies.
@@ -9,7 +9,7 @@ them. Transforming takes `&self`, so one plan serves every thread and every
 channel.
 
 ```rust
-use fft_rs::{Fft, numbers::complex::Complex};
+use spektra_fft::{Fft, numbers::complex::Complex};
 
 let plan = Fft::<f32>::new(8192)?;
 
@@ -18,7 +18,7 @@ let mut frame = vec![Complex::new(0.0, 0.0); plan.size()];
 plan.transform_in_place(&mut frame)?;
 
 let power: Vec<f32> = frame.iter().map(|bin| bin.norm_sqr()).collect();
-# Ok::<(), fft_rs::FftError>(())
+# Ok::<(), spektra_fft::FftError>(())
 ```
 
 ## API

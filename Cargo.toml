@@ -1,12 +1,12 @@
 [package]
-name = "fft-rs"
+name = "spektra-fft"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 authors = ["Bastian Asmussen <bastian@asmussen.tech>"]
 license = "MIT"
 readme = "README.md"
-documentation = "https://docs.rs/fft-rs"
+documentation = "https://docs.rs/spektra-fft"
 categories = ["algorithms", "mathematics", "science"]
 keywords = ["fft", "fourier", "dsp", "spectrum", "signal"]
 repository = "https://github.com/BastianAsmussen/fft-rs"
