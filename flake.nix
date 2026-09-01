@@ -17,8 +17,24 @@
     };
   };
 
-  outputs = { self, nixpkgs, crane, fenix, flake-utils, advisory-db, ... }:
-    flake-utils.lib.eachDefaultSystem (system:
+  outputs =
+    {
+      self,
+      nixpkgs,
+      crane,
+      fenix,
+      flake-utils,
+      advisory-db,
+      ...
+    }:
+    # Not `eachDefaultSystem`: nixpkgs 26.11 dropped x86_64-darwin, so the
+    # default list no longer evaluates.
+    flake-utils.lib.eachSystem [
+      "x86_64-linux"
+      "aarch64-linux"
+      "aarch64-darwin"
+    ] (
+      system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
 
@@ -32,21 +48,25 @@
           inherit src;
           strictDeps = true;
 
-          buildInputs = with pkgs; [
-            # Add additional build inputs here.
-            gnuplot
-          ] ++ lib.optionals pkgs.stdenv.isDarwin [
-            # Additional darwin specific inputs can be set here.
-            pkgs.libiconv
-          ];
+          buildInputs =
+            with pkgs;
+            [
+              # Add additional build inputs here.
+              gnuplot
+            ]
+            ++ lib.optionals stdenv.hostPlatform.isDarwin [
+              # Additional darwin specific inputs can be set here.
+              pkgs.libiconv
+            ];
         };
 
-        craneLibLLvmTools = craneLib.overrideToolchain
-          (fenix.packages.${system}.complete.withComponents [
+        craneLibLLvmTools = craneLib.overrideToolchain (
+          fenix.packages.${system}.complete.withComponents [
             "cargo"
             "llvm-tools"
             "rustc"
-          ]);
+          ]
+        );
 
         # Build *just* the cargo dependencies, so we can reuse all of that work
         # (e.g. via cachix) when running in CI.
@@ -54,9 +74,12 @@
 
         # Build the actual crate itself, reusing the dependency artifacts from
         # above.
-        crate = craneLib.buildPackage (commonArgs // {
-          inherit cargoArtifacts;
-        });
+        crate = craneLib.buildPackage (
+          commonArgs
+          // {
+            inherit cargoArtifacts;
+          }
+        );
       in
       {
         checks = {
@@ -69,14 +92,20 @@
           # Note that this is done as a separate derivation so that
           # we can block the CI if there are issues here, but not
           # prevent downstream consumers from building our crate by itself.
-          crate-clippy = craneLib.cargoClippy (commonArgs // {
-            inherit cargoArtifacts;
-            cargoClippyExtraArgs = "--all-targets -- --deny warnings";
-          });
+          crate-clippy = craneLib.cargoClippy (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+              cargoClippyExtraArgs = "--all-targets -- --deny warnings";
+            }
+          );
 
-          crate-doc = craneLib.cargoDoc (commonArgs // {
-            inherit cargoArtifacts;
-          });
+          crate-doc = craneLib.cargoDoc (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+            }
+          );
 
           # Check formatting.
           crate-fmt = craneLib.cargoFmt {
@@ -100,19 +129,26 @@
           # Run tests with cargo-nextest
           # Consider setting `doCheck = false` on `crate` if you do not want
           # the tests to run twice.
-          crate-nextest = craneLib.cargoNextest (commonArgs // {
-            inherit cargoArtifacts;
-            partitions = 1;
-            partitionType = "count";
-          });
+          crate-nextest = craneLib.cargoNextest (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+              partitions = 1;
+              partitionType = "count";
+            }
+          );
         };
 
         packages = {
           default = crate;
-        } // lib.optionalAttrs (!pkgs.stdenv.isDarwin) {
-          crate-llvm-coverage = craneLibLLvmTools.cargoLlvmCov (commonArgs // {
-            inherit cargoArtifacts;
-          });
+        }
+        // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
+          crate-llvm-coverage = craneLibLLvmTools.cargoLlvmCov (
+            commonArgs
+            // {
+              inherit cargoArtifacts;
+            }
+          );
         };
 
         apps.default = flake-utils.lib.mkApp {
@@ -123,5 +159,6 @@
           # Inherit inputs from checks.
           checks = self.checks.${system};
         };
-      });
+      }
+    );
 }

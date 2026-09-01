@@ -1,19 +1,30 @@
 [package]
 name = "fft-rs"
-version = "0.1.0"
-edition = "2021"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
+authors = ["Bastian Asmussen <bastian@asmussen.tech>"]
 license = "MIT"
-categories = ["algorithms", "mathematics"]
-keywords = ["math"]
+readme = "README.md"
+documentation = "https://docs.rs/fft-rs"
+categories = ["algorithms", "mathematics", "science"]
+keywords = ["fft", "fourier", "dsp", "spectrum", "signal"]
 repository = "https://github.com/BastianAsmussen/fft-rs"
-description = "An implementation of the Fast Fourier Transform algorithm."
+description = "A radix-2 Cooley-Tukey Fast Fourier Transform, generic over f32 and f64."
+exclude = [".envrc", "deny.toml", "flake.lock", "flake.nix", "taplo.toml"]
+
+[features]
+default = []
+# Conversions to and from `num_complex::Complex`, for callers who already hold
+# buffers of it. Both types are `#[repr(C)]` pairs, so the conversion is free.
+num-complex = ["dep:num-complex"]
 
 [dependencies]
-rayon = "1.10.0"
+num-complex = { version = "0.4", optional = true, default-features = false }
 
 [dev-dependencies]
-criterion = { version = "0.5.1", features = ["html_reports"] }
-rand = "0.9.0"
+criterion = { version = "0.8", features = ["html_reports"] }
+rand = "0.10"
 
 [[bench]]
 name = "fft"

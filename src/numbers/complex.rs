@@ -1,5 +1,5 @@
 /*
-* A complex number can be visually represented as a pair of numbers (a, b)
+* A complex number can be visually represented as a pair of numbers (a, b)
 * forming a vector on a diagram called an Argand diagram, representing the
 * complex plane. Re is the real axis, Im is the imaginary axis, and i is the
 * "imaginary unit", that satisfies i2 = −1.
@@ -62,61 +62,88 @@
 
 use std::{
     fmt::Display,
-    ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Rem, RemAssign, Sub, SubAssign},
+    ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Rem, RemAssign, Sub, SubAssign},
 };
 
-#[derive(Debug, PartialEq, Clone, Copy)]
+use crate::float::Float;
+
+#[expect(
+    clippy::derive_partial_eq_without_eq,
+    reason = "the only inhabitants are f32 and f64, and neither is Eq"
+)]
+#[derive(Debug, PartialEq, Clone, Copy, Default)]
 #[repr(C)]
-pub struct Complex {
-    pub re: f64,
-    pub im: f64,
+pub struct Complex<T> {
+    pub re: T,
+    pub im: T,
 }
 
-impl Complex {
+impl<T: Float> Complex<T> {
     #[must_use]
     #[inline]
-    pub const fn new(re: f64, im: f64) -> Self {
+    pub const fn new(re: T, im: T) -> Self {
         Self { re, im }
     }
 
     #[must_use]
     #[inline]
     pub const fn i() -> Self {
-        Self::new(0.0, 1.0)
+        Self::new(T::ZERO, T::ONE)
     }
 
     #[must_use]
     #[inline]
     pub fn sin(self) -> Self {
-        Self::new(
-            self.re.sin() * self.im.cosh(),
-            self.re.cos() * self.im.sinh(),
-        )
+        let (sin_re, cos_re) = self.re.sin_cos();
+
+        Self::new(sin_re * self.im.cosh(), cos_re * self.im.sinh())
     }
 
     #[must_use]
     #[inline]
     pub fn cos(self) -> Self {
-        Self::new(
-            self.re.cos() * self.im.cosh(),
-            -self.re.sin() * self.im.sinh(),
-        )
+        let (sin_re, cos_re) = self.re.sin_cos();
+
+        Self::new(cos_re * self.im.cosh(), -sin_re * self.im.sinh())
     }
 
     #[must_use]
     #[inline]
-    pub fn from_polar(r: f64, theta: f64) -> Self {
-        Self::new(r * theta.cos(), r * theta.sin())
+    pub fn from_polar(r: T, theta: T) -> Self {
+        let (sin, cos) = theta.sin_cos();
+
+        Self::new(r * cos, r * sin)
     }
 
+    /// The magnitude, `sqrt(re^2 + im^2)`.
+    ///
+    /// Prefer [`Complex::norm_sqr`] when the result is only compared or
+    /// squared again, as a power spectrum does: this pays a square root per
+    /// call that the caller then throws away.
     #[must_use]
     #[inline]
-    pub fn norm(self) -> f64 {
+    pub fn norm(self) -> T {
         self.re.hypot(self.im)
+    }
+
+    /// The squared magnitude, `re^2 + im^2`.
+    ///
+    /// This is the power of a bin, so it is what a periodogram wants.
+    #[must_use]
+    #[inline]
+    pub fn norm_sqr(self) -> T {
+        self.re.fast_mul_add(self.re, self.im * self.im)
+    }
+
+    /// The complex conjugate, `re - im*i`.
+    #[must_use]
+    #[inline]
+    pub fn conj(self) -> Self {
+        Self::new(self.re, -self.im)
     }
 }
 
-impl Add for Complex {
+impl<T: Float> Add for Complex<T> {
     type Output = Self;
 
     /// a + b = (x + yi) + (u + vi) = (x + u) + (y + v)i
@@ -126,16 +153,14 @@ impl Add for Complex {
     }
 }
 
-impl AddAssign for Complex {
+impl<T: Float> AddAssign for Complex<T> {
+    #[inline]
     fn add_assign(&mut self, rhs: Self) {
-        *self = Self {
-            re: self.re + rhs.re,
-            im: self.im + rhs.im,
-        };
+        *self = *self + rhs;
     }
 }
 
-impl Sub for Complex {
+impl<T: Float> Sub for Complex<T> {
     type Output = Self;
 
     /// a - b = (x + yi) - (u + vi) = (x - u) + (y - v)i
@@ -145,91 +170,120 @@ impl Sub for Complex {
     }
 }
 
-impl SubAssign for Complex {
+impl<T: Float> SubAssign for Complex<T> {
+    #[inline]
     fn sub_assign(&mut self, rhs: Self) {
-        *self = Self {
-            re: self.re - rhs.re,
-            im: self.im - rhs.im,
-        };
+        *self = *self - rhs;
     }
 }
 
-impl Mul for Complex {
+impl<T: Float> Mul for Complex<T> {
     type Output = Self;
 
     /// (a + bi) * (c + di) = ac − bd + (ad + bc)i
     #[inline]
     fn mul(self, rhs: Self) -> Self::Output {
-        let re = self.re.mul_add(rhs.re, -(self.im * rhs.im));
-        let im = self.re.mul_add(rhs.im, self.im * rhs.re);
+        let re = self.re.fast_mul_add(rhs.re, -(self.im * rhs.im));
+        let im = self.re.fast_mul_add(rhs.im, self.im * rhs.re);
 
         Self::Output::new(re, im)
     }
 }
 
-impl MulAssign for Complex {
+impl<T: Float> MulAssign for Complex<T> {
+    #[inline]
     fn mul_assign(&mut self, rhs: Self) {
-        *self = Self {
-            re: self.re.mul_add(rhs.re, -(self.im * rhs.im)),
-            im: self.re.mul_add(rhs.im, self.im * rhs.re),
-        };
+        *self = *self * rhs;
     }
 }
 
-impl Div<f64> for Complex {
+impl<T: Float> Neg for Complex<T> {
     type Output = Self;
 
     #[inline]
-    fn div(self, rhs: f64) -> Self::Output {
+    fn neg(self) -> Self::Output {
+        Self::Output::new(-self.re, -self.im)
+    }
+}
+
+impl<T: Float> Div<T> for Complex<T> {
+    type Output = Self;
+
+    #[inline]
+    fn div(self, rhs: T) -> Self::Output {
         Self::Output::new(self.re / rhs, self.im / rhs)
     }
 }
 
-impl DivAssign<f64> for Complex {
-    fn div_assign(&mut self, rhs: f64) {
-        *self = Self {
-            re: self.re / rhs,
-            im: self.im / rhs,
-        };
+impl<T: Float> DivAssign<T> for Complex<T> {
+    #[inline]
+    fn div_assign(&mut self, rhs: T) {
+        *self = *self / rhs;
     }
 }
 
-impl Rem<f64> for Complex {
+impl<T: Float> Rem<T> for Complex<T> {
     type Output = Self;
 
     #[inline]
-    fn rem(self, rhs: f64) -> Self::Output {
+    fn rem(self, rhs: T) -> Self::Output {
         Self::Output::new(self.re % rhs, self.im % rhs)
     }
 }
 
-impl RemAssign<f64> for Complex {
-    fn rem_assign(&mut self, rhs: f64) {
-        *self = Self {
-            re: self.re % rhs,
-            im: self.im % rhs,
-        };
+impl<T: Float> RemAssign<T> for Complex<T> {
+    #[inline]
+    fn rem_assign(&mut self, rhs: T) {
+        *self = *self % rhs;
     }
 }
 
-impl Display for Complex {
+impl<T: Float> Display for Complex<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match (self.re, self.im) {
-            (re, 0.0) => write!(f, "{re}"),
-            (0.0, im) => write!(f, "{im}i"),
-            (re, im) if im > 0.0 => write!(f, "{re} + {im}i"),
-            (re, im) => write!(f, "{} - {}i", re, -im),
+        if self.im == T::ZERO {
+            return write!(f, "{}", self.re);
         }
+
+        if self.re == T::ZERO {
+            return write!(f, "{}i", self.im);
+        }
+
+        if self.im > T::ZERO {
+            write!(f, "{} + {}i", self.re, self.im)
+        } else {
+            write!(f, "{} - {}i", self.re, -self.im)
+        }
+    }
+}
+
+#[cfg(feature = "num-complex")]
+impl<T: Float> From<num_complex::Complex<T>> for Complex<T> {
+    #[inline]
+    fn from(value: num_complex::Complex<T>) -> Self {
+        Self::new(value.re, value.im)
+    }
+}
+
+#[cfg(feature = "num-complex")]
+impl<T: Float> From<Complex<T>> for num_complex::Complex<T> {
+    #[inline]
+    fn from(value: Complex<T>) -> Self {
+        Self::new(value.re, value.im)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::suboptimal_flops,
+        reason = "the assertions state the identity being checked, not the fastest way to compute it"
+    )]
+
     use std::f64::consts::PI;
 
     use super::*;
 
-    const fn setup() -> (Complex, Complex) {
+    const fn setup() -> (Complex<f64>, Complex<f64>) {
         let a = Complex::new(5.0, 3.0);
         let b = Complex::new(2.0, 7.0);
 
@@ -289,6 +343,22 @@ mod tests {
     }
 
     #[test]
+    fn complex_conj() {
+        let (a, _) = setup();
+
+        assert_eq!(a.conj(), Complex::new(5.0, -3.0));
+        assert_eq!(a.conj().conj(), a);
+    }
+
+    #[test]
+    fn norm_sqr_is_norm_squared() {
+        let (a, _) = setup();
+
+        assert!((a.norm_sqr() - a.norm() * a.norm()).abs() < 1e-10);
+        assert!((a.norm_sqr() - 34.0).abs() < 1e-10);
+    }
+
+    #[test]
     fn display_complex() {
         let (a, _) = setup();
 
@@ -296,6 +366,13 @@ mod tests {
         let actual = a.to_string();
 
         assert_eq!(expected, actual);
+    }
+
+    #[test]
+    fn display_complex_f32() {
+        let a: Complex<f32> = Complex::new(0.0, -2.5);
+
+        assert_eq!(a.to_string(), "-2.5i");
     }
 
     #[test]
