@@ -9,7 +9,7 @@ readme = "README.md"
 documentation = "https://docs.rs/spektra-fft"
 categories = ["algorithms", "mathematics", "science"]
 keywords = ["fft", "fourier", "dsp", "spectrum", "signal"]
-repository = "https://github.com/BastianAsmussen/fft-rs"
+repository = "https://github.com/BastianAsmussen/spektra-fft"
 description = "A radix-2 Cooley-Tukey Fast Fourier Transform, generic over f32 and f64."
 exclude = [".envrc", "deny.toml", "flake.lock", "flake.nix", "taplo.toml"]
 
